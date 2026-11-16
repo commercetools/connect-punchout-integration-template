@@ -1,0 +1,49 @@
+type: object
+description: The gateway's session request.
+required: [sessionId]
+properties:
+  sessionId:
+    type: string
+    minLength: 1
+    maxLength: 255
+    description: |
+      The gateway's own reference for the session. The connector posts the cart to
+      `PUNCHOUT_GATEWAY_API_URL/sessions/<sessionId>/return-cart`, and the purchase order carries it back.
+  operation:
+    type: string
+    enum: [create, edit, inspect]
+    default: create
+  buyer:
+    type: object
+    description: The requisitioner, with what their e-procurement system chose to send.
+    properties:
+      externalId:
+        type: string
+        description: The buyer's id in the e-procurement system, matched against the id or the key of a commercetools customer.
+      email:
+        type: string
+        description: Matched against the email of a commercetools customer when no customer matches `externalId`.
+      name:
+        type: string
+      organization:
+        type: object
+        required: [name]
+        properties:
+          id:
+            type: string
+          name:
+            type: string
+  shippingAddress:
+    $ref: './address.yaml'
+  redirectUrl:
+    type: string
+    format: uri
+    description: Kept on the session for the merchant.
+  buyerCookie:
+    type: string
+    description: Kept on the session for the merchant.
+  lineItems:
+    type: array
+    maxItems: 1000
+    items: {}
+    description: The lines of an earlier cart, for an `edit` or `inspect`. Kept on the session for the merchant.

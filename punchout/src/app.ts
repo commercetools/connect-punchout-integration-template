@@ -1,33 +1,90 @@
-import * as dotenv from 'dotenv';
-dotenv.config();
+import { CommercetoolsClient } from '@core/clients/commercetools/commercetools.client.js';
+import { MerchantClient } from '@core/clients/merchant.client.js';
+import { getConfig } from '@core/config/config.js';
+import { currentCorrelationId } from '@core/libs/fastify/context/correlation-id.plugin.js';
+import { ApiKeyAuthenticationHook } from '@core/libs/security/authentication/api-key.hook.js';
+import { PunchoutService } from '@core/services/punchout.service.js';
+import { PunchoutGatewayClient } from '@punchout-gateway/clients/punchout-gateway.client.js';
+import { getPunchoutGatewayConfig } from '@punchout-gateway/punchout-gateway.config.js';
+import { PunchoutGatewayService } from '@punchout-gateway/punchout-gateway.service.js';
 
-import express, { Express } from 'express';
-import bodyParser from 'body-parser';
+/**
+ * Every instance the connector runs on, created once and shared: the server and the Connect scripts take what they
+ * need from here.
+ */
+export type App = {
+  clients: {
+    commercetools: CommercetoolsClient;
+    merchant: MerchantClient;
+    punchoutGateway: PunchoutGatewayClient;
+  };
 
-// Import routes
-import ServiceRoutes from './routes/service.route';
+  services: {
+    punchout: PunchoutService;
+    punchoutGateway: PunchoutGatewayService;
+  };
 
-import { readConfiguration } from './utils/config.utils';
-import { errorMiddleware } from './middleware/error.middleware';
-import CustomError from './errors/custom.error';
+  hooks: {
+    merchantAuthentication: ApiKeyAuthenticationHook;
+    punchoutGatewayAuthentication: ApiKeyAuthenticationHook;
+  };
+};
 
-// Read env variables
-readConfiguration();
+/**
+ * Creates every instance, wiring each one to what it depends on, with the configuration from the environment.
+ *
+ * @throws ErrorConfiguration naming every missing or invalid environment variable.
+ */
+export const createApp = (): App => {
+  const core = getConfig();
+  const punchoutGateway = getPunchoutGatewayConfig();
 
-// Create the express app
-const app: Express = express();
-app.disable('x-powered-by');
+  const clients = {
+    commercetools: new CommercetoolsClient({
+      projectKey: core.projectKey,
+      clientId: core.clientId,
+      clientSecret: core.clientSecret,
+      scope: core.scope,
+      authUrl: core.authUrl,
+      apiUrl: core.apiUrl,
+      sessionUrl: core.sessionUrl,
+      correlationId: currentCorrelationId,
+    }),
+    merchant: new MerchantClient({
+      hmacKey: core.merchantOutboundHmacKey,
+      timeoutMs: core.merchantTimeoutMs,
+      correlationId: currentCorrelationId,
+    }),
+    punchoutGateway: new PunchoutGatewayClient({
+      apiUrl: punchoutGateway.apiUrl,
+      apiKey: punchoutGateway.outboundApiKey,
+      timeoutMs: punchoutGateway.timeoutMs,
+    }),
+  };
 
-// Define configurations
-app.use(bodyParser.json());
-app.use(bodyParser.urlencoded({ extended: true }));
+  const punchoutGatewayService: PunchoutGatewayService = new PunchoutGatewayService({
+    punchoutGatewayClient: clients.punchoutGateway,
+    merchantErrorUrl: core.merchantErrorUrl,
+    punchoutService: () => punchoutService,
+  });
 
-// Define routes
-app.use('/service', ServiceRoutes);
-app.use('*', () => {
-  throw new CustomError(404, 'Path not found.');
-});
-// Global error handler
-app.use(errorMiddleware);
+  const punchoutService: PunchoutService = new PunchoutService({
+    commercetoolsClient: clients.commercetools,
+    merchantClient: clients.merchant,
+    punchoutGatewayService,
+  });
 
-export default app;
+  const hooks = {
+    merchantAuthentication: new ApiKeyAuthenticationHook(core.merchantInboundApiKey),
+    punchoutGatewayAuthentication: new ApiKeyAuthenticationHook(punchoutGateway.inboundApiKey),
+  };
+
+  return {
+    clients,
+    services: {
+      punchout: punchoutService,
+      punchoutGateway: punchoutGatewayService,
+    },
+    hooks,
+  };
+};

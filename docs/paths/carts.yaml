@@ -1,0 +1,50 @@
+post:
+  tags: [Merchant API]
+  operationId: createPunchoutCart
+  summary: Transfer the buyer's cart
+  description: |
+    The merchant calls it when the requisitioner presses *Transfer cart* button. The
+    connector reads the cart from commercetools, builds the return cart from it, sends it to the gateway, where
+    it becomes a requisition for the buyer's company to approve, and answers the URL to redirect the browser to.
+  security:
+    - merchantApikey: []
+  parameters:
+    - $ref: '../parameters/session-id.yaml'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '../schemas/cart/cart.yaml'
+        example:
+          id: a1b2c3d4-e5f6-4711-8899-aabbccddeeff
+          lineItems:
+            - id: 6a1c5f0e-6a38-4b1b-9a39-2d4c5a0b9f11
+              leadTimeDays: 3
+              product:
+                classification: '56101720'
+  responses:
+    '200':
+      description: The gateway accepted the cart.
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/cart/cart-response.yaml'
+          example:
+            redirectUrl: https://gateway.example.com/sessions/fV6ae1e2e82fa51/return
+    '400':
+      description: |
+        `InvalidInput` when the body is not valid. `InvalidOperation` when
+        the session already transferred a cart, the session has expired, is not a punchout session or has no
+        customer, the cart is not the session customer's, or is neither active nor frozen; the message says which.
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/common/error.yaml'
+    '404':
+      description: |
+        `ResourceNotFound` when the session or the cart does not exist.
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/common/error.yaml'

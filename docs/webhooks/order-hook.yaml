@@ -1,0 +1,39 @@
+post:
+  tags: [Hooks]
+  operationId: orderHook
+  security:
+    - hookSignature: []
+  summary: Order hook
+  description: |
+    Configured with `MERCHANT_ORDER_HOOK_URL`. The connector calls it for every new purchase order, so that the
+    merchant creates the order instead of the connector. 
+
+    Use it for the merchant's own rules, which the connector cannot know, such as stock checks or credit limits.
+
+    **What the hook receives**
+
+    - The original cart, and the new cart built from the purchase order with its prices.
+    - The issues the connector found, empty when it found none.
+    - The purchase order received from the gateway.
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '../schemas/hooks/order-hook-request.yaml'
+  responses:
+    '200':
+      description: The purchase order is accepted and the order is created.
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/hooks/order-hook-response.yaml'
+    '4XX':
+      description: |
+        The purchase order is refused. the gateway is answered
+        `400 { "error": "The merchant refused the purchase order" }`, and the body is logged, never passed on. `401`, `403`, `404` and
+        `405` are not refusals: they mean the merchant did not accept the call, and the gateway is answered `502`.
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/hooks/hook-refusal.yaml'
