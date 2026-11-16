@@ -1,0 +1,48 @@
+post:
+  tags: [Punchout Gateway API]
+  operationId: punchoutGatewayReturnCart
+  security:
+    - punchoutGatewayOutboundApikey: []
+  summary: Return cart to the gateway
+  description: |
+    Implemented by the gateway. The connector posts the return cart to
+    `PUNCHOUT_GATEWAY_API_URL/sessions/<sessionId>/return-cart`, where `sessionId` is the one the gateway sent when the
+    session opened, and sends the browser where the gateway answers.
+
+    A `4xx` refuses the return cart: the connector answers the merchant `400` `PunchoutGatewayRefusal` with the `message`
+    the gateway gave. A `503` is sent again with an exponential backoff. Any other failure answers the merchant
+    `502` or `500`. The connector waits 30 seconds by default (`PUNCHOUT_GATEWAY_TIMEOUT_MS`).
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '../schemas/punchout-gateway/return-cart.yaml'
+        example:
+          merchantId: a1b2c3d4-e5f6-4711-8899-aabbccddeeff
+          totalPrice: { centAmount: 12345, currencyCode: USD }
+          lineItems:
+            - lineItemId: 6a1c5f0e-6a38-4b1b-9a39-2d4c5a0b9f11
+              sku: 45L017
+              quantity: 3
+              price: { centAmount: 4115, currencyCode: USD }
+              description: Low Arc Kitchen Faucet
+              language: en-US
+              unitOfMeasure: EA
+              classification: '56101720'
+              classificationScheme: UNSPSC
+  responses:
+    '200':
+      description: The gateway accepted the return cart.
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/punchout-gateway/return-cart-response.yaml'
+          example:
+            redirectUrl: https://gateway.example.com/sessions/fV6ae1e2e82fa51/return
+    '4XX':
+      description: The gateway refuses the return cart, with the reason in `message`.
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/common/error.yaml'

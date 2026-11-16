@@ -1,0 +1,19 @@
+type: object
+required: [id, operation, customer, externalSessionId, expiresAt]
+properties:
+  id:
+    type: string
+  operation:
+    type: string
+    enum: [create, edit, inspect]
+  customer:
+    $ref: './customer.yaml'
+  shippingAddress:
+    $ref: './address.yaml'
+  externalSessionId:
+    type: string
+    description: The gateway's own reference for the session, its `sessionId`.
+  expiresAt:
+    type: string
+    format: date-time
+    description: When the commercetools session expires, six hours after it opened.

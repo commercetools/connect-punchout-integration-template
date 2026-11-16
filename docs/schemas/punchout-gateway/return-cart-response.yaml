@@ -1,0 +1,7 @@
+type: object
+required: [redirectUrl]
+properties:
+  redirectUrl:
+    type: string
+    format: uri
+    description: Where the browser goes after the return cart, back to the buyer's e-procurement system.

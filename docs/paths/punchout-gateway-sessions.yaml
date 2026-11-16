@@ -1,0 +1,74 @@
+post:
+  tags: [Punchout Gateway API]
+  operationId: createPunchoutSession
+  summary: Open a punchout session
+  description: |
+    The gateway calls it when a requisitioner opens the merchant's catalog from their e-procurement
+    system. The connector finds the buyer's commercetools customer (or lets the [customer hook](#tag/Hooks/operation/customerHook)
+    decide), creates the session in the commercetools Session API, where it lives for six hours, and answers the
+    merchant's start URL with the session id as `?session=<id>`.
+
+    A buyer that cannot be signed in is refused with the merchant's error page as `errorUrl`. This is the only
+    moment to refuse a buyer cleanly, because afterwards the requisitioner is already on the site.
+  security:
+    - punchoutGatewayApikey: []
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '../schemas/punchout-gateway/session-draft.yaml'
+        example:
+          sessionId: fV6ae1e2e82fa51
+          operation: create
+          buyer:
+            externalId: jdoe
+            email: jane@buyer.example
+            name: Jane Doe
+            organization: { id: B-100, name: Buyer Inc. }
+          shippingAddress:
+            name: Main Office
+            streetName: 1 Main St
+            city: New York
+            state: NY
+            postalCode: '10001'
+            country: US
+  responses:
+    '200':
+      description: The session is open.
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/punchout-gateway/session-response.yaml'
+          example:
+            startUrl: https://shop.example.com/punchout/start?session=3d6c9c1a
+    '400':
+      description: |
+        The buyer is refused (`CreatePunchoutSession`), or the body is not valid (`InvalidInput`). A refused buyer
+        carries the merchant's error page as `errorUrl`, with:
+
+        | `error` | When |
+        |---|---|
+        | `missing_buyer_identity` | The request has no buyer id and no email. The customer hook is not called |
+        | `unknown_buyer` | No customer matches, and there is no customer hook or it responds without a customer id |
+        | `buyer_refused` | The customer hook refuses the buyer with a `4xx`. The merchant's response is only logged |
+        | `unknown_error` | Anything else, such as the customer hook failing, timing out or not accepting the call |
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/punchout-gateway/session-error.yaml'
+          example:
+            statusCode: 400
+            message: The buyer is not a customer of the merchant
+            errors:
+              - code: CreatePunchoutSession
+                message: The buyer is not a customer of the merchant
+                errorUrl: https://shop.example.com/punchout/error?error=unknown_buyer
+  x-codeSamples:
+    - lang: curl
+      label: curl
+      source: |
+        curl -X POST "$CONNECTOR_URL/punchout-gateway/sessions" \
+          -H "x-api-key: $PUNCHOUT_GATEWAY_INBOUND_API_KEY" \
+          -H "content-type: application/json" \
+          -d '{"sessionId": "fV6ae1e2e82fa51", "buyer": {"email": "jane@buyer.example"}}'

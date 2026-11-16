@@ -1,0 +1,121 @@
+post:
+  tags: [Punchout Gateway API]
+  operationId: createPurchaseOrder
+  summary: Deliver a purchase order
+  description: |
+    The gateway calls it when the buyer's company approves a transferred cart, hours or days after the
+    transfer and with nobody on the site. The connector turns the purchase order into an order and answers its
+    number.
+
+    What the connector does:
+
+    - If it already created an order for this purchase order (`poNumber`), it answers that order and does
+      nothing else. The gateway can send the same purchase order again when it retries.
+    - It finds the cart the purchase order comes from through its `merchantId`, and the cart line of each line
+      through its `lineItemId`. It refuses the purchase order when it has no `merchantId`, or when the cart no longer
+      exists.
+    - It builds a new cart from the lines of the purchase order. What the buyer's company approved wins over the
+      original cart.
+    - It compares the purchase order with the original cart and lists the issues it finds.
+    - It creates the order, or lets the merchant create it with the [order hook](#tag/Hooks/operation/orderHook).
+    - If anything fails before the order exists, it deletes the new cart, so the purchase order can be sent again.
+
+    The issues:
+
+    - `lineItemPriceMismatch`: the price of a line is not the one in the cart.
+    - `lineItemQuantityMismatch`: the quantity of a line is not the one in the cart.
+    - `lineItemRemoved`: a line of the cart is not in the purchase order.
+    - `lineItemAdded`: the purchase order has a line that was not in the cart. It is priced with the catalog price
+      of its SKU, not with `lineItems[].price`.
+    - `missingShippingAddress`: neither the purchase order nor the original cart has a shipping address. Without it,
+      commercetools cannot calculate the taxes.
+    - `missingShippingMethod`: the original cart has no shipping method. The order can still be created.
+
+    What happens with the issues:
+
+    - With an order hook, the hook receives all of them and decides. The connector refuses nothing because of an issue, except a changed price on an old cart, as below.
+    - Without an order hook, the connector accepts the issues in `PURCHASE_ORDER_ACCEPTED_ISSUES` and refuses the
+      purchase order for any other. By default it accepts a changed price, a changed quantity, a removed line and a
+      missing shipping method, and refuses an added line and a missing shipping address.
+
+    Old offers:
+
+    - A changed price is accepted only while the cart is recent: `PURCHASE_ORDER_MAX_CART_AGE_DAYS` days after its
+      creation (60 by default), or the days of its custom field `purchaseOrderMaxAgeDays`, a whole number of at least 1.
+    - When the cart is older and a price changed, the purchase order is refused, naming the SKUs whose price changed,
+      with or without a hook. With the same prices, an old cart is accepted.
+  security:
+    - punchoutGatewayApikey: []
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '../schemas/punchout-gateway/purchase-order.yaml'
+        example:
+          id: '12345678'
+          poNumber: PO-123
+          type: new
+          merchantId: a1b2c3d4-e5f6-4711-8899-aabbccddeeff
+          sessionId: fV6ae1e2e82fa51
+          totalPrice: { centAmount: 14209, currencyCode: USD }
+          shippingAddress:
+            name: Main Office
+            streetName: 1 Main St
+            city: New York
+            state: NY
+            postalCode: '10001'
+            country: US
+          lineItems:
+            - lineNumber: '1'
+              sku: 45L017
+              quantity: 3
+              lineItemId: 6a1c5f0e-6a38-4b1b-9a39-2d4c5a0b9f11
+              price: { centAmount: 4115, currencyCode: USD }
+              unitOfMeasure: EA
+  responses:
+    '200':
+      description: The order exists, created now or by an earlier delivery of the same purchase order.
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/punchout-gateway/purchase-order-response.yaml'
+          example:
+            orderId: SO-2026-004512
+    '400':
+      description: |
+        The purchase order is refused: it has no `merchantId`, a `lineItemId` is not a line of that cart, the prices differ and the original cart is old, the body is
+        not valid, or the order hook refused it. The `message` gives the reason.
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/common/error.yaml'
+    '500':
+      description: |
+        The order could not be created: the order hook answered something that is not a commercetools order, so the
+        order may or may not exist. The gateway can deliver the purchase order again, and the connector answers the
+        order if it exists.
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/common/error.yaml'
+    '502':
+      description: The order hook failed or timed out.
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/common/error.yaml'
+    default:
+      description: commercetools answered an error. The status and the `message` are commercetools' own.
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/common/error.yaml'
+  x-codeSamples:
+    - lang: curl
+      label: curl
+      source: |
+        curl -X POST "$CONNECTOR_URL/punchout-gateway/purchase-orders" \
+          -H "x-api-key: $PUNCHOUT_GATEWAY_INBOUND_API_KEY" \
+          -H "content-type: application/json" \
+          -d @purchase-order.json

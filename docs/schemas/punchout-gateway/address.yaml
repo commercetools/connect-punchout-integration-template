@@ -1,0 +1,21 @@
+type: object
+description: An address in the commercetools format.
+required: [streetName, city, postalCode, country]
+properties:
+  key:
+    type: string
+    description: The buyer's own id for the address.
+  name:
+    type: string
+  streetName:
+    type: string
+  city:
+    type: string
+  state:
+    type: string
+  postalCode:
+    type: string
+  country:
+    type: string
+    pattern: '^[A-Z]{2}$'
+    description: ISO 3166-1 alpha-2 country code.

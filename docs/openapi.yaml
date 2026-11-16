@@ -1,0 +1,106 @@
+openapi: 3.1.0
+
+info:
+  title: PunchOut connector
+  version: 0.1.0
+  license:
+    name: MIT
+    identifier: MIT
+  description: |
+    A commercetools Connect connector that lets a merchant's B2B site sell through PunchOut, through a PunchOut
+    gateway between the merchant and its buyers' e-procurement systems. This template implements a mock punchout
+    gateway with its own API; a gateway provider replaces `punchout/src/punchout-gateway/` with its own format.
+
+    The connector exposes three groups of operations:
+
+    - **Punchout Gateway API** operations, called by the gateway, and the return cart the connector posts to the gateway.
+    - **Merchant API** operations, called by the merchant system.
+    - **Hooks**, called by the connector on endpoints the merchant implements, to let the merchant take over a decision.
+
+    Every call to the connector can carry an `x-correlation-id` header. The connector uses it in its logs and in its own
+    calls to commercetools and the merchant, creates a new one when the call has none, and answers it in the
+    `x-correlation-id` header of the response.
+
+servers:
+  - url: https://{connector}
+    description: The deployed connector's URL, from `connector-status`.
+    variables:
+      connector:
+        default: connector.example.com
+
+tags:
+  - name: Punchout Gateway API
+    description: "Called by the gateway with `x-api-key: <PUNCHOUT_GATEWAY_INBOUND_API_KEY>`. The return cart is posted by the connector with `x-api-key: <PUNCHOUT_GATEWAY_OUTBOUND_API_KEY>`."
+  - name: Merchant API
+    description: "Called by the merchant system with `x-api-key: <MERCHANT_INBOUND_API_KEY>`."
+  - name: Hooks
+    description: |
+      Implemented by the merchant. Called by the connector, signed with `x-punchout-signature`.
+
+      A hook is an endpoint the merchant implements and enables by setting its URL. Without it, the connector decides
+      with its own rules. Every hook call is a `POST` with a JSON body and these headers:
+
+      | Header | Value |
+      |---|---|
+      | `x-punchout-signature` | `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`, signed with `MERCHANT_OUTBOUND_HMAC_KEY` over the exact bytes of the body |
+      | `x-correlation-id` | Ties the call to the connector's logs. It is the id of the request the connector is serving, or a new one |
+
+      The merchant must verify the signature, refuse a timestamp older than a few minutes, and be idempotent, because
+      the same hook can be called again for the same purchase order or session. `verifySignature` in
+      `punchout/src/core/libs/security/authentication/hmac.ts` is the reference implementation.
+
+      A hook answers with a decision, never with whole objects. When it needs to change something in commercetools, such
+      as the cart, it does so with its own API client before answering.
+
+      | Answer | Meaning |
+      |---|---|
+      | `200` with a JSON body | The merchant decided. The body carries the value to use |
+      | `4xx` with `{ "message": "…" }`, except `401`, `403`, `404` and `405` | The merchant refuses. The connector stops and logs the message, without passing it on to its caller. The session endpoint sends the buyer to the merchant error page with `?error=buyer_refused` |
+      | `5xx`, `401`, `403`, `404`, `405`, a timeout, no connection or a body that is not JSON | The merchant failed, or did not accept the call, which points at its signature check or its URL. The connector stops. The purchase order endpoint answers `502`, and the session endpoint answers its `400` with the merchant error page (`?error=unknown_error`). It waits 30 seconds by default (`MERCHANT_TIMEOUT_MS`) |
+
+
+paths:
+  /punchout-gateway/sessions:
+    $ref: './paths/punchout-gateway-sessions.yaml'
+  /punchout-gateway/purchase-orders:
+    $ref: './paths/punchout-gateway-purchase-orders.yaml'
+  /punchout-sessions/{id}:
+    $ref: './paths/punchout-session.yaml'
+  /punchout-sessions/{id}/carts:
+    $ref: './paths/carts.yaml'
+
+webhooks:
+  customerHook:
+    $ref: './webhooks/customer-hook.yaml'
+  orderHook:
+    $ref: './webhooks/order-hook.yaml'
+  punchoutGatewayReturnCart:
+    $ref: './webhooks/punchout-gateway-return-cart.yaml'
+
+components:
+  securitySchemes:
+    punchoutGatewayApikey:
+      type: apiKey
+      in: header
+      name: x-api-key
+      description: The value of `PUNCHOUT_GATEWAY_INBOUND_API_KEY`.
+    punchoutGatewayOutboundApikey:
+      type: apiKey
+      in: header
+      name: x-api-key
+      description: The value of `PUNCHOUT_GATEWAY_OUTBOUND_API_KEY`.
+    merchantApikey:
+      type: apiKey
+      in: header
+      name: x-api-key
+      description: The value of `MERCHANT_INBOUND_API_KEY`.
+
+    hookSignature:
+      type: apiKey
+      in: header
+      name: x-punchout-signature
+      description: '`t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`, signed with `MERCHANT_OUTBOUND_HMAC_KEY`. The merchant verifies it.'
+
+  parameters:
+    SessionId:
+      $ref: './parameters/session-id.yaml'

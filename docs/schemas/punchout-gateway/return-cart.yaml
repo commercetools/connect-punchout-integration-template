@@ -1,0 +1,50 @@
+type: object
+description: The return cart the connector sends to the gateway. Prices are net commercetools money, in cents.
+required: [merchantId, totalPrice, lineItems]
+properties:
+  merchantId:
+    type: string
+    description: The id of the commercetools cart. The gateway keeps it and sends it back on the purchase order.
+  totalPrice:
+    description: What the lines, the shipping and the tax add up to.
+    $ref: '../merchant/money.yaml'
+  shippingPrice:
+    $ref: '../merchant/money.yaml'
+  taxPrice:
+    $ref: '../merchant/money.yaml'
+  lineItems:
+    type: array
+    items:
+      type: object
+      required: [lineItemId, sku, quantity, price, description, language, unitOfMeasure]
+      properties:
+        lineItemId:
+          type: string
+          description: The id of the cart line this line comes from. The gateway keeps it and sends it back on the purchase order line.
+        sku:
+          type: string
+        quantity:
+          type: number
+        price:
+          description: The net price of one unit after every discount.
+          $ref: '../merchant/money.yaml'
+        description:
+          type: string
+        language:
+          type: string
+          description: The locale of the description, such as `en-US`.
+        unitOfMeasure:
+          type: string
+        classification:
+          type: string
+        classificationScheme:
+          type: string
+        manufacturerName:
+          type: string
+        manufacturerPartNumber:
+          type: string
+        leadTimeDays:
+          type: number
+        imageUrl:
+          type: string
+          format: uri
