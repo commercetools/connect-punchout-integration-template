@@ -106,6 +106,21 @@ describe('PunchoutGatewayService.createPunchoutSession', () => {
     // Assert
     await expect(act).rejects.toMatchObject({ message: 'The customer has no email' });
   });
+
+  test.each([
+    ['an unexpected error', new SyntaxError('Unexpected token < in JSON at position 0')],
+    ['a commercetools error', new ErrorGeneral('boom')],
+  ])('it should answer a fixed message for %s and keep the error as the cause', async (_case, error) => {
+    // Arrange
+    const { punchoutService, service: gateway } = service();
+    vi.mocked(punchoutService.createPunchoutSession).mockRejectedValue(error);
+
+    // Act
+    const act = gateway.createPunchoutSession(aSessionRequest());
+
+    // Assert
+    await expect(act).rejects.toMatchObject({ message: 'The punchout session could not be created', cause: error });
+  });
 });
 
 describe('PunchoutGatewayService.createPurchaseOrder', () => {

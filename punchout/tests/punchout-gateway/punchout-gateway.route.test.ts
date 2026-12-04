@@ -213,7 +213,7 @@ describe('POST /punchout-gateway/purchase-orders', () => {
     });
   });
 
-  test("it should answer a commercetools error with commercetools' status", async () => {
+  test("it should answer a commercetools error with commercetools' status and a message of the connector", async () => {
     // Arrange
     const { server, punchoutService } = await app();
     vi.mocked(punchoutService.createPurchaseOrder).mockRejectedValue(
@@ -233,7 +233,27 @@ describe('POST /punchout-gateway/purchase-orders', () => {
 
     // Assert
     expect(response.statusCode).toBe(400);
-    expect(response.json()).toMatchObject({ statusCode: 400, message: 'Some line items are out of stock' });
+    expect(response.json()).toMatchObject({ statusCode: 400, message: 'commercetools refused the request' });
+  });
+
+  test('it should answer a 5xx with a generic message', async () => {
+    // Arrange
+    const { server, punchoutService } = await app();
+    vi.mocked(punchoutService.createPurchaseOrder).mockRejectedValue(
+      new CommercetoolsApiError({ statusCode: 500, body: { message: 'boom' } }),
+    );
+
+    // Act
+    const response = await server.inject({
+      method: 'POST',
+      url: '/punchout-gateway/purchase-orders',
+      headers: auth,
+      payload: aPurchaseOrder(),
+    });
+
+    // Assert
+    expect(response.statusCode).toBe(500);
+    expect(response.json()).toMatchObject({ statusCode: 500, message: 'Internal server error' });
   });
 
   test('it should refuse an order without lines', async () => {
