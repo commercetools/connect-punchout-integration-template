@@ -16,6 +16,11 @@ import type {
 } from '@punchout-gateway/dtos/purchase-order.dto.js';
 import { ErrorCreatePunchoutSession } from '@punchout-gateway/errors/create-punchout-session.error.js';
 
+/**
+ * The message the gateway gets when a session cannot be created for a reason the connector does not know.
+ */
+const SESSION_NOT_CREATED_MESSAGE = 'The punchout session could not be created';
+
 export type PunchoutGatewayServiceOpts = {
   punchoutGatewayClient: PunchoutGatewayClient;
 
@@ -92,8 +97,9 @@ export class PunchoutGatewayService implements PunchoutGatewayPort {
   }
 
   /**
-   * The error the gateway gets when a session cannot be created: a known reason for an error about the buyer, else the
-   * error's own message.
+   * The error the gateway gets when a session cannot be created: a known reason for an error about the buyer, else a
+   * fixed message. The original error is kept only as the logged cause, since its message can come from commercetools,
+   * from the network or from a response the connector could not read.
    */
   private convertCreatePunchoutSessionError(error: unknown, gatewaySessionId: string): ErrorCreatePunchoutSession {
     if (error instanceof ErrorInvalidInput) {
@@ -118,9 +124,7 @@ export class PunchoutGatewayService implements PunchoutGatewayPort {
       });
     }
 
-    const message = error instanceof Error ? error.message : 'Unknown error creating the punchout session';
-
-    return new ErrorCreatePunchoutSession(message, this.buildErrorUrl('unknown_error'), {
+    return new ErrorCreatePunchoutSession(SESSION_NOT_CREATED_MESSAGE, this.buildErrorUrl('unknown_error'), {
       privateFields: { gatewaySessionId },
       cause: error,
     });
